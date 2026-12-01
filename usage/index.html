@@ -571,6 +571,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#parallel-parameter-scans-with-fork_map" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Parallel parameter scans with fork_map
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1787,6 +1798,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#parallel-parameter-scans-with-fork_map" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Parallel parameter scans with fork_map
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1977,6 +1999,49 @@ It can be used in the same way as the <code>Tao</code> class.</p>
 </code></pre></div>
 <p>Once the <code>with</code> block ends, the subprocess will automatically be closed and cleaned up.
 For manual lifetime control, use <code>tao.close_subprocess()</code>.</p>
+<h3 id="parallel-parameter-scans-with-fork_map">Parallel parameter scans with <code>fork_map</code></h3>
+<p>Scanning a parameter or tracking many variations of the same lattice does not
+need a fresh Tao process for each case. <code>SubprocessTao.fork_map</code> forks the
+already-initialized Tao subprocess once per item: each child starts from a copy
+of the current state, runs your function, and sends the result back. The parent
+and the other children are never affected, so there is no need to undo your
+changes.</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pytao</span><span class="w"> </span><span class="kn">import</span> <span class="n">SubprocessTao</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">scan</span><span class="p">(</span><span class="n">tao</span><span class="p">,</span> <span class="n">k1</span><span class="p">):</span>
+    <span class="n">tao</span><span class="o">.</span><span class="n">cmd</span><span class="p">(</span><span class="sa">f</span><span class="s2">"set ele Q1 k1 = </span><span class="si">{</span><span class="n">k1</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">tao</span><span class="o">.</span><span class="n">ele_twiss</span><span class="p">(</span><span class="s2">"Q2"</span><span class="p">)[</span><span class="s2">"beta_a"</span><span class="p">]</span>
+
+<span class="k">with</span> <span class="n">SubprocessTao</span><span class="p">(</span><span class="n">init_file</span><span class="o">=</span><span class="s2">"$ACC_ROOT_DIR/bmad-doc/tao_examples/optics_matching/tao.init"</span><span class="p">,</span> <span class="n">noplot</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">tao</span><span class="p">:</span>
+    <span class="n">betas</span> <span class="o">=</span> <span class="n">tao</span><span class="o">.</span><span class="n">fork_map</span><span class="p">(</span><span class="n">scan</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mi">21</span><span class="p">),</span> <span class="n">max_workers</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+</code></pre></div>
+<p>Results are returned in the same order as the items. By default the first
+failure raises <code>TaoForkError</code> (with <code>.index</code>, <code>.error_cls</code>, <code>.child_traceback</code>
+and <code>.tao_output</code>) and kills the remaining children. Pass <code>raises=False</code> to get
+the error objects in place instead:</p>
+<div class="highlight"><pre><span></span><code><span class="n">results</span> <span class="o">=</span> <span class="n">tao</span><span class="o">.</span><span class="n">fork_map</span><span class="p">(</span><span class="n">scan</span><span class="p">,</span> <span class="n">k1_values</span><span class="p">,</span> <span class="n">raises</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<span class="n">good</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">results</span> <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">TaoForkError</span><span class="p">)]</span>
+</code></pre></div>
+<p>Notes:</p>
+<ul>
+<li>Use <code>noplot=True</code> or pytao's external plotting in the forking process; Tao's
+  own plot windows are not fork-safe. Do not draw with a GUI backend inside the
+  function.</li>
+<li>The Tao library links OpenMP, and each child runs with one OpenMP thread by
+  default. Pass <code>omp_num_threads=None</code> to keep the subprocess's setting, or a
+  larger number, only if your Tao library uses LLVM's <code>libomp</code>: with GNU
+  <code>libgomp</code> a multi-threaded child can hang.</li>
+<li>The function, the items, and the results are pickled. Functions and classes
+  defined in a notebook or script, lambdas, and closures all work, as with
+  <code>subprocess_call</code>.</li>
+<li><code>fork_map</code> is only available on <code>SubprocessTao</code>. The Tao subprocess is a
+  process pytao controls, with no GUI, event loop, or user threads, so forking
+  it is safe. Forking your main Python process (a Jupyter kernel, for example)
+  is not, so the plain <code>Tao</code> class does not offer it.</li>
+<li><code>timeout</code> applies to the whole call; when it expires all running children are
+  killed and <code>TimeoutError</code> is raised.</li>
+</ul>
 <h2 id="pytao-on-the-command-line">PyTao on the command-line</h2>
 <p>PyTao has a simple IPython entrypoint, giving you quick access to Tao in Python.</p>
 <p>The following will start IPython with a <code>Tao</code> instance available as <code>tao</code>:</p>
