@@ -20,6 +20,7 @@
         "lattice_file": "lattices/lat_a.lat.bmad",
         "lattice_file2": null,
         "log_startup": false,
+        "n_threads": null,
         "no_stopping": null,
         "noinit": true,
         "noplot": true,
@@ -60,6 +61,7 @@
         "lattice_file": "lattices/lat_b.lat.bmad",
         "lattice_file2": null,
         "log_startup": false,
+        "n_threads": null,
         "no_stopping": null,
         "noinit": true,
         "noplot": true,
@@ -100,6 +102,7 @@
         "lattice_file": "lattices/lat_c.lat.bmad",
         "lattice_file2": null,
         "log_startup": false,
+        "n_threads": null,
         "no_stopping": null,
         "noinit": true,
         "noplot": true,
@@ -321,7 +324,7 @@
           },
           {
             "type": "datum_literal",
-            "model_value": 1.04448e-08,
+            "model_value": 1.04448e-8,
             "design_value": 0.0
           }
         ],

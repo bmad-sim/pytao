@@ -64,6 +64,7 @@ Tao(
   init_file="file_name",                # Tao init file
   lattice_file="file_name",             # Bmad lattice file
   log_startup=True,                     # Write startup debugging info
+  n_threads=1,                          # Specify the number of OpenMP threads to use
   no_stopping=True,                     # For debugging: Prevents Tao from exiting on errors
   noinit=True,                          # Do not use Tao init file.
   noplot=True,                          # Do not open a plotting window
