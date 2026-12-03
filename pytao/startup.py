@@ -46,6 +46,7 @@ TRISTATE_SWITCHES: frozenset[str] = frozenset(
         "rf_on",
     }
 )
+INT_ARGS = ("n_threads",)
 
 
 class TaoArgumentParser(argparse.ArgumentParser):
@@ -219,6 +220,11 @@ def create_tao_cli_parser(
     add_bool_arg("disable_smooth_line_calc", "Disable the smooth line calc used in plotting.")
     add_bool_arg("external_plotting", "Tells Tao that plotting is done externally to Tao.")
     add_bool_arg("log_startup", "Write startup debugging info.")
+    parser.add_argument(
+        "-n_threads",
+        type=int,
+        help="Number of OpenMP threads to use (overrides OMP_NUM_THREADS)",
+    )
     add_bool_arg("no_stopping", "For debugging: Prevents Tao from exiting on errors.")
     add_bool_arg("noinit", "Do not use Tao init file.")
     add_bool_arg("noplot", "Do not open a plotting window.")
@@ -277,6 +283,11 @@ def make_tao_init(init: str, *, quiet: bool | Quiet = False, **kwargs) -> str:
     for name, value in kwargs.items():
         switch = f"-{name}"
         if switch in result:
+            continue
+        if name in INT_ARGS:
+            if value is not None:
+                result.append(switch)
+                result.append(str(int(value)))
             continue
         if value is False and name in TRISTATE_SWITCHES:
             result.append(f"-{switch}")
@@ -349,6 +360,10 @@ class TaoStartup:
         `lattice_file` and `lattice_file2`.
     log_startup : bool, default=False
         Write startup debugging info
+    n_threads : int or None, default=None
+        Number of OpenMP threads to use for parallel calculations.
+        WHen set, overrides the environment variable `OMP_NUM_THREADS`.
+        When unset, defaults to the `OMP_NUM_THREADS` environment variable.
     no_stopping : bool or None, default=None
         For debugging : Prevents Tao from exiting on errors.
         True: pass `-no_stopping` (do not stop on errors).
@@ -424,6 +439,7 @@ class TaoStartup:
     lattice_file: AnyPath | None = None
     lattice_file2: AnyPath | None = None
     log_startup: bool = False
+    n_threads: int | None = None
     no_stopping: bool | None = None
     noinit: bool = False
     noplot: bool | None = None
