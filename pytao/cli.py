@@ -234,6 +234,10 @@ def init(argv, ipython: bool, exit_on_error=True):
         user_ns["plt"] = plt
         plt.ion()
 
+    if not args.quiet and tao.init_output:
+        for line in tao.init_output:
+            print(line)
+
     if args.command:
         for line in tao.cmd(args.command, raises=False):
             if args.quiet != "all":
