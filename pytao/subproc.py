@@ -187,6 +187,30 @@ def _forward_sys_path(env: dict[str, str]) -> None:
     )
 
 
+def _unblock_fifo_open_on_exit(
+    subproc: subprocess.Popen,
+    fifo_path: str,
+    opened: threading.Event,
+) -> None:
+    """
+    Unblock the parent's FIFO open if the subprocess exits before opening it.
+
+    Opening a FIFO for reading blocks until a writer opens it. If the
+    subprocess dies first (e.g., it fails to import `pytao.subproc_main`),
+    nothing ever would: open the write end here so the reader sees EOF.
+    """
+    subproc.wait()
+    while not opened.is_set():
+        try:
+            fd = os.open(fifo_path, os.O_WRONLY | os.O_NONBLOCK)
+        except OSError:
+            # ENXIO: the reader has not reached its open() yet.
+            opened.wait(0.01)
+            continue
+        os.close(fd)
+        return
+
+
 class _TaoPipe:
     """
     Tao subprocess Pipe helper.
@@ -269,7 +293,35 @@ class _TaoPipe:
                 self._init_queue.put(ex)
                 raise
 
-            with open(fifo_path, "rb") as self._fifo:
+            opened = threading.Event()
+            threading.Thread(
+                target=_unblock_fifo_open_on_exit,
+                args=(subproc, fifo_path, opened),
+                daemon=True,
+            ).start()
+            try:
+                fifo = open(fifo_path, "rb")
+            except Exception as ex:
+                subproc.kill()
+                self._init_queue.put(ex)
+                raise
+            finally:
+                opened.set()
+
+            code = subproc.poll()
+            if code is not None:
+                fifo.close()
+                if subproc.stdin is not None:
+                    subproc.stdin.close()
+                self._init_queue.put(
+                    TaoDisconnectedError(
+                        f"The Tao subprocess exited during startup (exit code {code}). "
+                        f"Check its output above. Command: {subproc.args}"
+                    )
+                )
+                return
+
+            with fifo as self._fifo:
                 self._subproc = subproc
                 self._init_queue.put(subproc)
 

@@ -3,7 +3,9 @@ from __future__ import annotations
 import functools
 import os
 import pathlib
+import shutil
 import sys
+import threading
 import time
 from collections.abc import Callable, Generator
 from typing import Any
@@ -268,6 +270,35 @@ def test_subprocess_call_after_close():
         tao.close_subprocess()
         with pytest.raises(TaoDisconnectedError):
             tao.subprocess_call(dummy)
+
+
+@pytest.mark.parametrize("exit_command", ["true", "false"])
+def test_subprocess_exits_during_startup(monkeypatch: pytest.MonkeyPatch, exit_command: str):
+    # The subprocess dies before connecting, e.g. when a debugger's
+    # subprocess hook can't find `pytao.subproc_main`: raise, don't hang.
+    executable = shutil.which(exit_command)
+    if executable is None:
+        pytest.skip(f"{exit_command!r} not available")
+    monkeypatch.setattr(sys, "executable", executable)
+
+    errors: list[BaseException] = []
+
+    def start() -> None:
+        try:
+            SubprocessTao(
+                init_file="$ACC_ROOT_DIR/regression_tests/pipe_test/csr_beam_tracking/tao.init",
+                noplot=True,
+            )
+        except BaseException as ex:
+            errors.append(ex)
+
+    thread = threading.Thread(target=start, daemon=True)
+    thread.start()
+    thread.join(timeout=30)
+    assert not thread.is_alive(), "SubprocessTao hung waiting for the subprocess"
+    assert len(errors) == 1
+    assert isinstance(errors[0], TaoDisconnectedError)
+    assert "exited during startup" in str(errors[0])
 
 
 def test_send_receive_custom_not_callable():
